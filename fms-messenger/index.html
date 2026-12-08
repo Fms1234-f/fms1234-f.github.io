@@ -1,0 +1,879 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#15803d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="FMS Messenger" />
+    <link rel="icon" href="data:," />
+    <title>FMS Messenger</title>
+    <style>
+      /* Design 1 — FMS Green (same design as the FMS Messenger app). */
+      :root {
+        color-scheme: light;
+        --bg: #f6f7f6;
+        --surface: #ffffff;
+        --text: #14211a;
+        --dim: #68776d;
+        --border: #e4eae5;
+        --accent: #15803d;
+        --accent-deep: #166534;
+        --accent-soft: #dcf2e3;
+        --bubble-in: #eef1ee;
+        --danger: #dc2626;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        background: #e9ede9;
+        color: var(--text);
+        -webkit-font-smoothing: antialiased;
+      }
+      button, input { font: inherit; }
+      button { cursor: pointer; background: none; border: none; color: inherit; padding: 0; }
+      button, input { min-height: 2.25rem; }
+
+      #phone {
+        max-width: 480px;
+        margin: 0 auto;
+        height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg);
+      }
+      @media (min-width: 560px) {
+        #phone { border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+      }
+
+      .screen { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+      .scroll { flex: 1; min-height: 0; overflow-y: auto; }
+
+      .green-header { flex-shrink: 0; background: var(--accent); color: #fff; padding: 16px 16px 12px; }
+      .green-header h1 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 800; }
+      .status-line { margin: 2px 0 0; display: flex; align-items: center; gap: 8px; font-size: 14px; color: rgba(255,255,255,.9); }
+      .status-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; background: #f87171; }
+      .status-dot.on { background: #4ade80; }
+      .back-link { margin-top: 4px; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; color: rgba(255,255,255,.9); min-height: 36px; }
+
+      .pad { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+      .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; }
+      .card h2 { margin: 0; font-size: 16px; }
+      .card p { margin: 4px 0 0; color: var(--dim); font-size: 16px; line-height: 24px; }
+      .label { font-size: 14px; font-weight: 600; color: var(--dim); }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
+      .error { color: var(--danger); font-size: 14px; margin-top: 8px; }
+
+      .search-wrap { padding: 12px 16px 4px; }
+      .search-box { position: relative; display: block; }
+      .search-box svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--dim); pointer-events: none; }
+      .search-box input {
+        width: 100%; border-radius: 999px; padding: 10px 16px 10px 40px; font-size: 16px;
+        background: var(--surface); border: 1px solid var(--border); color: var(--text); outline: none;
+      }
+
+      .chat-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+      .chat-list li + li { border-top: 1px solid var(--border); }
+      .chat-row { display: flex; width: 100%; align-items: flex-start; gap: 12px; padding: 12px; text-align: left; }
+      .avatar { flex-shrink: 0; border-radius: 50%; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+      .row-main { min-width: 0; flex: 1; }
+      .row-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+      .row-name { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .row-time { flex-shrink: 0; font-size: 12px; color: var(--dim); }
+      .row-mid { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .row-text { font-size: 16px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .row-text.unread { color: var(--text); font-weight: 600; }
+      .unread-badge {
+        flex-shrink: 0; height: 24px; min-width: 24px; padding: 0 6px; border-radius: 999px;
+        background: var(--accent); color: #fff; font-size: 12px; font-weight: 700;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .chip {
+        margin-top: 4px; display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 600;
+        background: var(--accent-soft); color: var(--accent-deep);
+      }
+      .empty { padding: 40px 16px; text-align: center; font-size: 16px; color: var(--dim); }
+      .relay-error { padding: 12px 16px; text-align: center; font-size: 14px; color: var(--danger); }
+
+      /* chat view */
+      .chat-header { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 12px 8px; background: var(--accent); color: #fff; }
+      .icon-btn { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .chat-title { min-width: 0; flex: 1; }
+      .chat-title .name { font-size: 18px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .chat-title .sub { font-size: 14px; color: rgba(255,255,255,.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .bubbles { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+      .bubble-row { display: flex; }
+      .bubble-row.mine { justify-content: flex-end; }
+      .bubble { max-width: 80%; padding: 8px 12px; border-radius: 16px 16px 16px 4px; background: var(--bubble-in); }
+      .bubble.mine { background: var(--accent); color: #fff; border-radius: 16px 16px 4px 16px; }
+      .bubble .text { margin: 0; font-size: 16px; white-space: pre-wrap; word-break: break-word; }
+      .bubble .time { margin: 2px 0 0; text-align: right; font-size: 12px; color: var(--dim); }
+      .bubble.mine .time { color: rgba(255,255,255,.75); }
+      .retry { margin-top: 4px; font-size: 12px; font-weight: 600; text-decoration: underline; color: #fecaca; min-height: 32px; }
+      .composer {
+        flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+        background: var(--surface); border-top: 1px solid var(--border);
+        padding-bottom: max(8px, env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      .composer input {
+        flex: 1; min-width: 0; border-radius: 999px; padding: 10px 16px; font-size: 16px;
+        background: var(--bg); border: 1px solid var(--border); color: var(--text); outline: none;
+      }
+      .send-btn {
+        width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%;
+        background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center;
+      }
+      .send-btn:disabled { opacity: .4; cursor: default; }
+
+      /* accounts / settings rows */
+      .list-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; }
+      .list-row .grow { min-width: 0; flex: 1; }
+      .list-row .title { font-size: 16px; font-weight: 700; }
+      .list-row .sub { font-size: 14px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .pill { flex-shrink: 0; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; color: #fff; background: var(--danger); }
+      .pill.on { background: var(--accent); }
+      .big-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; background: var(--danger); }
+      .big-dot.on { background: var(--accent); }
+
+      .text-input {
+        width: 100%; border-radius: 12px; padding: 10px 12px; font-size: 16px;
+        background: var(--bg); border: 1px solid var(--border); color: var(--text); outline: none;
+      }
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 600;
+        background: var(--bg); border: 1px solid var(--border); color: var(--text);
+      }
+      .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+      .btn.danger { color: var(--danger); }
+      .btn.danger.confirm { background: var(--danger); border-color: var(--danger); color: #fff; }
+      .btn:disabled { opacity: .5; cursor: default; }
+      .btn-row { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+      .btn.big { width: 100%; border-radius: 14px; padding: 12px; font-size: 16px; }
+      .inline-form { margin-top: 6px; display: flex; gap: 8px; }
+      .inline-form .text-input { flex: 1; min-width: 0; }
+      .save-btn { flex-shrink: 0; border-radius: 12px; padding: 8px 16px; font-size: 16px; font-weight: 600; background: var(--accent); color: #fff; }
+
+      /* bottom nav */
+      .bottom-nav {
+        flex-shrink: 0; display: flex; background: var(--surface); border-top: 1px solid var(--border);
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      .bottom-nav button {
+        flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+        padding: 8px 0; font-size: 12px; font-weight: 600; color: var(--dim); position: relative;
+      }
+      .bottom-nav button.active { color: var(--accent); }
+      .nav-icon { position: relative; display: inline-flex; }
+      .nav-badge {
+        position: absolute; right: -10px; top: -6px; height: 20px; min-width: 20px; padding: 0 4px;
+        border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700;
+        display: flex; align-items: center; justify-content: center;
+      }
+
+      /* first-run setup */
+      .setup { flex: 1; overflow-y: auto; }
+      .setup .pad { padding-top: 20px; }
+      .setup h2 { font-size: 20px; margin: 0; }
+      .setup .hint { color: var(--dim); font-size: 15px; line-height: 22px; margin: 6px 0 0; }
+      .or { text-align: center; color: var(--dim); font-size: 14px; }
+      .starting { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--dim); font-size: 16px; padding: 24px; text-align: center; }
+      svg { flex-shrink: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="phone"></div>
+
+    <script>
+      "use strict";
+
+      // FMS Messenger — public (static) version.
+      // Same app and design as the in-chat version, but this page talks to
+      // the relay directly from the browser, so it works from a plain link
+      // and can be added to the phone home screen like an app.
+      //
+      // The API key is pasted once by the owner (the same key already in the
+      // laptop extension) and kept on this device only, so the extension
+      // needs no change. Nothing is generated or seeded behind the scenes:
+      // the key only changes when the owner pastes a new one or taps
+      // Regenerate.
+
+      var RELAY_URL = "https://fms-messenger-relay.fmslicense.workers.dev";
+      var LS_KEY = "fms-messenger.apiKey";
+      var LS_OWNER = "fms-messenger.ownerName";
+      var ownStoreKey = function (key) { return "fms-messenger.own." + key; };
+
+      // ---------- relay ----------
+      function relayPost(key, path, body) {
+        return fetch(RELAY_URL + path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-API-Key": key },
+          body: JSON.stringify(body)
+        }).then(function (res) {
+          if (!res.ok) return false;
+          return res.json().then(function (d) { return d.ok !== false; }, function () { return true; });
+        }).catch(function () { return false; });
+      }
+      function registerKey(key) {
+        return fetch(RELAY_URL + "/v1/key", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: key })
+        }).then(function (res) {
+          if (!res.ok) return false;
+          return res.json().then(function (d) { return d.ok === true; }, function () { return false; });
+        }).catch(function () { return false; });
+      }
+      function pollRelay(key, since) {
+        return fetch(RELAY_URL + "/v1/poll?since=" + since, {
+          headers: { "X-API-Key": key }
+        }).then(function (res) {
+          if (!res.ok) return null;
+          return res.json();
+        }).then(function (data) {
+          if (!data) return null;
+          return {
+            messages: Array.isArray(data.messages) ? data.messages : [],
+            chats: Array.isArray(data.chats) ? data.chats : [],
+            accounts: Array.isArray(data.accounts) ? data.accounts : []
+          };
+        }).catch(function () { return null; });
+      }
+
+      var KEY_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+      function generateKey() {
+        var bytes = new Uint8Array(32);
+        crypto.getRandomValues(bytes);
+        var key = "";
+        for (var i = 0; i < bytes.length; i++) key += KEY_ALPHABET[bytes[i] % KEY_ALPHABET.length];
+        return key;
+      }
+
+      // ---------- helpers ----------
+      function esc(s) {
+        return String(s == null ? "" : s)
+          .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      }
+      var AVATAR_COLORS = ["#16a34a", "#2563eb", "#db2777", "#ea580c", "#0891b2", "#7c3aed"];
+      function avatarColor(name) {
+        var sum = 0;
+        for (var i = 0; i < name.length; i++) sum += name.charCodeAt(i);
+        return AVATAR_COLORS[sum % AVATAR_COLORS.length];
+      }
+      function avatarHtml(name, size) {
+        var letter = (String(name || "").trim().charAt(0) || "?").toUpperCase();
+        return '<span class="avatar" aria-hidden="true" style="width:' + size + "px;height:" + size +
+          "px;background:" + avatarColor(String(name || "")) + ";font-size:" + Math.round(size * 0.42) + 'px">' +
+          esc(letter) + "</span>";
+      }
+      function accountLabel(id) {
+        var m = /^acc(\d+)$/i.exec(String(id || ""));
+        return m ? "Acc " + m[1] : String(id || "");
+      }
+      function isOnline(a) { return String(a.status || "").toLowerCase() === "online"; }
+      function formatListTime(ts) {
+        var d = new Date(ts), now = new Date();
+        var sod = function (x) { return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
+        var days = Math.round((sod(now) - sod(d)) / 86400000);
+        if (days <= 0) return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+        if (days === 1) return "Yesterday";
+        if (days < 7) return d.toLocaleDateString("en-GB", { weekday: "long" });
+        return d.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
+      }
+      function formatBubbleTime(ts) {
+        return new Date(ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+      }
+      function maskKey(key) {
+        if (key.length <= 8) return "••••••••";
+        var dots = "";
+        for (var i = 0; i < key.length - 8; i++) dots += "•";
+        return key.slice(0, 4) + dots + key.slice(-4);
+      }
+
+      // ---------- icons (inline SVG) ----------
+      function icon(path, size) {
+        return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + "</svg>";
+      }
+      var I = {
+        back: icon('<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>', 24),
+        backSmall: icon('<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>', 16),
+        search: icon('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>', 18),
+        send: icon('<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>', 20),
+        message: icon('<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>', 24),
+        users: icon('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>', 24),
+        settings: icon('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>', 24),
+        key: icon('<circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 9.5-9.5"/><path d="m16 6 3 3"/>', 22),
+        eye: icon('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>', 16),
+        eyeOff: icon('<path d="M9.9 4.24A9.5 9.5 0 0 1 12 4c6.5 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>', 16),
+        copy: icon('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>', 16),
+        check: icon('<path d="M20 6 9 17l-5-5"/>', 16),
+        refresh: icon('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>', 16)
+      };
+
+      // ---------- state ----------
+      var state = {
+        apiKey: null,
+        bootError: false,
+        tab: "messages", // messages | accounts | settings | apikeys
+        openChatId: null,
+        chats: [],
+        accounts: [],
+        messagesById: {},
+        own: {},
+        pollOk: null,
+        search: "",
+        draft: "",
+        showKey: false,
+        copied: false,
+        copyFailed: false,
+        confirmRegen: false,
+        busy: false,
+        setupError: "",
+        keyError: "",
+        owner: "",
+        ownerSaved: false
+      };
+      var since = 0;
+      var readOverrides = {};
+      var pollTimer = null;
+      var root = document.getElementById("phone");
+
+      function loadOwn(key) {
+        try {
+          var raw = localStorage.getItem(ownStoreKey(key));
+          var parsed = raw ? JSON.parse(raw) : {};
+          return parsed && typeof parsed === "object" ? parsed : {};
+        } catch (e) { return {}; }
+      }
+      function saveOwn() {
+        try { localStorage.setItem(ownStoreKey(state.apiKey), JSON.stringify(state.own)); } catch (e) {}
+      }
+
+      function onlineCount() { return state.accounts.filter(isOnline).length; }
+      function connected() { return onlineCount() > 0; }
+      function totalUnread() {
+        return state.chats.reduce(function (n, c) { return n + (c.unread || 0); }, 0);
+      }
+      function connectionLine() {
+        if (state.pollOk === false) return "Can't reach the relay — retrying";
+        if (connected()) return "Connected • " + onlineCount() + " account" + (onlineCount() === 1 ? "" : "s") + " online";
+        return "Pending — waiting for the extension";
+      }
+      function openChat() {
+        for (var i = 0; i < state.chats.length; i++) {
+          if (state.chats[i].chat_id === state.openChatId) return state.chats[i];
+        }
+        return null;
+      }
+
+      // ---------- polling ----------
+      function applyPoll(result) {
+        if (!result) { state.pollOk = false; render(); return; }
+        state.pollOk = true;
+        result.messages.forEach(function (m) {
+          state.messagesById[m.id] = m;
+          if (m.ts > since) since = m.ts;
+        });
+        state.chats = result.chats.map(function (c) {
+          var readAt = readOverrides[c.chat_id];
+          if (readAt !== undefined) {
+            if (c.last_ts <= readAt) return Object.assign({}, c, { unread: 0 });
+            delete readOverrides[c.chat_id];
+          }
+          return c;
+        });
+        state.accounts = result.accounts;
+        if (state.openChatId && !openChat()) state.openChatId = null;
+        render();
+      }
+      function doPoll() {
+        if (!state.apiKey) return;
+        pollRelay(state.apiKey, since).then(applyPoll);
+      }
+      function startPolling() {
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(doPoll, 5000);
+      }
+
+      function setKey(key) {
+        state.apiKey = key;
+        try { localStorage.setItem(LS_KEY, key); } catch (e) {}
+        state.messagesById = {};
+        readOverrides = {};
+        since = 0;
+        state.chats = [];
+        state.accounts = [];
+        state.openChatId = null;
+        state.pollOk = null;
+        state.own = loadOwn(key);
+        state.bootError = false;
+        render();
+        registerKey(key).then(function (ok) {
+          if (!ok) { state.bootError = true; render(); }
+        });
+        doPoll();
+        startPolling();
+      }
+
+      // ---------- actions ----------
+      function handleOpenChat(chatId) {
+        var chat = null;
+        state.chats.forEach(function (c) { if (c.chat_id === chatId) chat = c; });
+        if (!chat) return;
+        state.openChatId = chatId;
+        state.draft = "";
+        if (chat.unread > 0) {
+          readOverrides[chatId] = chat.last_ts;
+          state.chats = state.chats.map(function (c) {
+            return c.chat_id === chatId ? Object.assign({}, c, { unread: 0 }) : c;
+          });
+          relayPost(state.apiKey, "/v1/read", { chat_id: chatId });
+        }
+        render();
+        scrollBubbles(true);
+      }
+
+      function handleSend() {
+        var chat = openChat();
+        var text = state.draft.trim();
+        if (!chat || !text) return;
+        state.draft = "";
+        var msg = {
+          id: "own-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8),
+          text: text, ts: Date.now(), status: "sent"
+        };
+        if (!state.own[chat.chat_id]) state.own[chat.chat_id] = [];
+        state.own[chat.chat_id].push(msg);
+        saveOwn();
+        render();
+        scrollBubbles(true);
+        relayPost(state.apiKey, "/v1/reply", {
+          chat_id: chat.chat_id, account_id: chat.account_id, text: text
+        }).then(function (ok) {
+          if (!ok) { msg.status = "failed"; saveOwn(); render(); }
+        });
+      }
+
+      function handleRetry(msgId) {
+        var chat = openChat();
+        if (!chat) return;
+        var list = state.own[chat.chat_id] || [];
+        var msg = null;
+        list.forEach(function (m) { if (m.id === msgId) msg = m; });
+        if (!msg) return;
+        relayPost(state.apiKey, "/v1/reply", {
+          chat_id: chat.chat_id, account_id: chat.account_id, text: msg.text
+        }).then(function (ok) {
+          if (ok) { msg.status = "sent"; saveOwn(); render(); }
+        });
+      }
+
+      function copyKey() {
+        state.copyFailed = false;
+        var done = function (ok) {
+          if (ok) {
+            state.copied = true;
+            render();
+            setTimeout(function () { state.copied = false; render(); }, 2000);
+          } else {
+            state.showKey = true;
+            state.copyFailed = true;
+            render();
+          }
+        };
+        var fallback = function () {
+          var ta = document.createElement("textarea");
+          ta.value = state.apiKey;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.focus(); ta.select();
+          try { ta.setSelectionRange(0, state.apiKey.length); } catch (e) {}
+          var ok = false;
+          try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+          document.body.removeChild(ta);
+          done(ok);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(state.apiKey).then(function () { done(true); }, fallback);
+        } else {
+          fallback();
+        }
+      }
+
+      // ---------- rendering ----------
+      function headerHtml(title, withStatus) {
+        var h = '<header class="green-header"><h1>' + esc(title) + "</h1>";
+        if (withStatus) {
+          h += '<p class="status-line"><span class="status-dot' + (connected() ? " on" : "") +
+            '"></span>' + esc(connectionLine()) + "</p>";
+        }
+        return h + "</header>";
+      }
+
+      function inboxHtml() {
+        var q = state.search.trim().toLowerCase();
+        var sorted = state.chats.slice().sort(function (a, b) { return b.last_ts - a.last_ts; });
+        var filtered = q ? sorted.filter(function (c) {
+          return String(c.customer_name).toLowerCase().indexOf(q) >= 0 ||
+            String(c.listing).toLowerCase().indexOf(q) >= 0 ||
+            String(c.last_text).toLowerCase().indexOf(q) >= 0;
+        }) : sorted;
+
+        var h = headerHtml("Messages", true);
+        h += '<div class="search-wrap"><label class="search-box">' + I.search +
+          '<input type="search" id="search" placeholder="Search chats…" aria-label="Search chats" value="' +
+          esc(state.search) + '"></label></div>';
+        h += '<div style="padding:8px 16px">';
+        if (state.pollOk === null && state.chats.length === 0) {
+          h += '<p class="empty">Loading chats…</p>';
+        } else if (filtered.length === 0) {
+          h += '<p class="empty">' + (q
+            ? "No chats match your search."
+            : "No chats yet — new customer messages will appear here.") + "</p>";
+        } else {
+          h += '<ul class="chat-list">';
+          filtered.forEach(function (chat) {
+            h += '<li><button type="button" class="chat-row" data-open-chat="' + esc(chat.chat_id) +
+              '" aria-label="Chat with ' + esc(chat.customer_name) + " about " + esc(chat.listing) + '">';
+            h += avatarHtml(chat.customer_name, 52);
+            h += '<span class="row-main"><span class="row-top"><span class="row-name">' +
+              esc(chat.customer_name) + '</span><span class="row-time">' + esc(formatListTime(chat.last_ts)) +
+              '</span></span><span class="row-mid"><span class="row-text' + (chat.unread > 0 ? " unread" : "") +
+              '">' + esc(chat.last_text) + "</span>";
+            if (chat.unread > 0) {
+              h += '<span class="unread-badge" aria-label="' + chat.unread + ' unread messages">' + chat.unread + "</span>";
+            }
+            h += '</span><span class="chip">' + esc(chat.listing) + " • " + esc(accountLabel(chat.account_id)) +
+              "</span></span></button></li>";
+          });
+          h += "</ul>";
+        }
+        if (state.pollOk === false) {
+          h += '<p class="relay-error">Can\'t reach the relay right now — still retrying every 5 seconds.</p>';
+        }
+        return h + "</div>";
+      }
+
+      function chatHtml(chat) {
+        var bubbles = [];
+        Object.keys(state.messagesById).forEach(function (id) {
+          var m = state.messagesById[id];
+          if (m.chat_id === chat.chat_id) bubbles.push({ id: m.id, text: m.text, ts: m.ts, mine: false });
+        });
+        (state.own[chat.chat_id] || []).forEach(function (m) {
+          bubbles.push({ id: m.id, text: m.text, ts: m.ts, mine: true, own: m });
+        });
+        bubbles.sort(function (a, b) { return a.ts - b.ts; });
+
+        var h = '<header class="chat-header"><button type="button" class="icon-btn" id="chat-back" aria-label="Back to messages">' +
+          I.back + "</button>" + avatarHtml(chat.customer_name, 40) +
+          '<div class="chat-title"><div class="name">' + esc(chat.customer_name) +
+          '</div><div class="sub">' + esc(chat.listing) + " • " + esc(accountLabel(chat.account_id)) +
+          "</div></div></header>";
+
+        h += '<div class="bubbles" id="bubbles">';
+        if (bubbles.length === 0) {
+          h += '<p class="empty">No messages yet.</p>';
+        } else {
+          bubbles.forEach(function (b) {
+            h += '<div class="bubble-row' + (b.mine ? " mine" : "") + '"><div class="bubble' +
+              (b.mine ? " mine" : "") + '"><p class="text">' + esc(b.text) + '</p><p class="time">' +
+              esc(formatBubbleTime(b.ts)) + "</p>";
+            if (b.own && b.own.status === "failed") {
+              h += '<button type="button" class="retry" data-retry="' + esc(b.own.id) + '">Not sent — tap to retry</button>';
+            }
+            h += "</div></div>";
+          });
+        }
+        h += "</div>";
+
+        h += '<form class="composer" id="composer"><input type="text" id="draft" placeholder="Type a reply…" aria-label="Type a reply" value="' +
+          esc(state.draft) + '"><button type="submit" class="send-btn" id="send-btn" aria-label="Send reply"' +
+          (state.draft.trim() ? "" : " disabled") + ">" + I.send + "</button></form>";
+        return h;
+      }
+
+      function accountsHtml() {
+        var sorted = state.accounts.slice().sort(function (a, b) {
+          return String(a.account_id).localeCompare(String(b.account_id));
+        });
+        var h = headerHtml("Accounts", true) + '<div class="pad">';
+        if (sorted.length === 0) {
+          h += '<p class="empty">No accounts connected yet. Accounts appear here once the laptop extension reports them.</p>';
+        } else {
+          sorted.forEach(function (a) {
+            h += '<div class="card list-row">' + avatarHtml(accountLabel(a.account_id), 44) +
+              '<div class="grow"><div class="title">' + esc(accountLabel(a.account_id)) +
+              '</div><div class="sub">Facebook ID ' + esc(a.fb_id) + '</div></div>' +
+              '<span class="pill' + (isOnline(a) ? " on" : "") + '">' +
+              (isOnline(a) ? "Logged In" : "Logged Out") + "</span></div>";
+          });
+        }
+        h += '<button type="button" class="card list-row" data-goto="apikeys"><span style="color:var(--accent)">' +
+          I.key + '</span><span class="grow"><span class="title" style="display:block">Extension API key</span>' +
+          '<span class="sub" style="display:block;white-space:normal">The key that links this phone to the laptop browsers.</span></span></button>';
+        return h + "</div>";
+      }
+
+      function settingsHtml() {
+        var h = headerHtml("Settings", false) + '<div class="pad">';
+        h += '<div class="card list-row"><span class="big-dot' + (connected() ? " on" : "") +
+          '"></span><div class="grow"><div class="title">' +
+          (state.pollOk === false ? "Relay unreachable" : connected() ? "Connected" : "Pending") +
+          '</div><div class="sub" style="white-space:normal">' +
+          (connected()
+            ? "The laptop extension is online — replies will go out."
+            : "No account is online. Keep the laptop and Chrome on, with the extension connected.") +
+          "</div></div></div>";
+        h += '<div class="card"><div class="label">Relay</div><p class="mono" style="font-size:14px;color:var(--text)">' +
+          esc(RELAY_URL) + "</p></div>";
+        h += '<div class="card"><label class="label" for="owner-name">Owner name</label>' +
+          '<div class="inline-form"><input class="text-input" id="owner-name" type="text" placeholder="Your name" value="' +
+          esc(state.owner) + '"><button type="button" class="save-btn" id="owner-save">' +
+          (state.ownerSaved ? "Saved" : "Save") + "</button></div></div>";
+        h += '<button type="button" class="card list-row" data-goto="apikeys"><span style="color:var(--accent)">' +
+          I.key + '</span><span class="grow"><span class="title" style="display:block">API Keys</span>' +
+          '<span class="sub" style="display:block;white-space:normal">Show, copy, paste or regenerate the key for the laptop extension.</span></span></button>';
+        h += '<div class="card"><h2>How FMS Messenger works</h2><p>Your Facebook accounts stay logged in on the laptop\'s Chrome — the laptop and Chrome stay on as the engine, and this phone is the remote. Replies you send here go out through the laptop browser. This app never asks for a Facebook password.</p></div>';
+        return h + "</div>";
+      }
+
+      function apiKeysHtml() {
+        var h = '<header class="green-header"><h1>API Keys</h1>' +
+          '<button type="button" class="back-link" data-goto="settings">' + I.backSmall + " Back to Settings</button></header>";
+        h += '<div class="pad">';
+        h += '<div class="card"><div class="label">Your API key</div>' +
+          '<p class="mono" style="color:var(--text)" aria-label="API key">' +
+          esc(state.showKey ? state.apiKey : maskKey(state.apiKey)) + "</p>" +
+          '<div class="btn-row">' +
+          '<button type="button" class="btn" id="toggle-key">' + (state.showKey ? I.eyeOff + " Hide" : I.eye + " Show") + "</button>" +
+          '<button type="button" class="btn primary" id="copy-key">' + (state.copied ? I.check + " Copied" : I.copy + " Copy") + "</button>" +
+          '<button type="button" class="btn danger' + (state.confirmRegen ? " confirm" : "") + '" id="regen-key"' +
+          (state.busy ? " disabled" : "") + ">" + I.refresh + " " +
+          (state.busy ? "Regenerating…" : state.confirmRegen ? "Tap again to confirm" : "Regenerate") + "</button>" +
+          "</div>";
+        if (state.copyFailed) {
+          h += '<p class="error">Copy did not work on this phone. The key is shown above — press and hold on it, select it, and copy it by hand.</p>';
+        }
+        if (state.bootError) {
+          h += '<p class="error">This key could not be registered with the relay yet — check the connection and reopen the app.</p>';
+        }
+        h += "</div>";
+
+        h += '<div class="card"><h2>Use a different key</h2>' +
+          "<p>Paste the key that is already in the laptop extension, and this phone will use that same key — nothing to change on the laptop.</p>" +
+          '<div class="inline-form"><input class="text-input mono" id="paste-key" type="text" placeholder="Paste API key" aria-label="Paste API key" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+          '<button type="button" class="save-btn" id="use-key">Use key</button></div>';
+        if (state.keyError) h += '<p class="error">' + esc(state.keyError) + "</p>";
+        h += "</div>";
+
+        h += '<div class="card"><h2>One key for everything</h2><p>The same key in this phone and in the Chrome extension on the laptop is what links every browser account to this phone. Regenerate only if the key has leaked; after regenerating, paste the new key into the extension again.</p></div>';
+        return h + "</div>";
+      }
+
+      function setupHtml() {
+        var h = '<header class="green-header"><h1>FMS Messenger</h1>' +
+          '<p class="status-line"><span class="status-dot"></span>One step to connect this phone</p></header>';
+        h += '<div class="setup"><div class="pad">';
+        h += '<div class="card"><h2>Paste your API key</h2>' +
+          '<p class="hint">Paste the same key that is already saved in the laptop extension. The extension stays as it is — this phone will use that key.</p>' +
+          '<div class="inline-form" style="margin-top:12px"><input class="text-input mono" id="setup-key" type="text" placeholder="Paste API key" aria-label="Paste API key" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+          '<button type="button" class="save-btn" id="setup-use">Connect</button></div>';
+        if (state.setupError) h += '<p class="error">' + esc(state.setupError) + "</p>";
+        h += "</div>";
+        h += '<div class="or">— or —</div>';
+        h += '<div class="card"><h2>Start with a new key</h2>' +
+          '<p class="hint">Only if the extension has no key yet. A new key is made here; then paste it into the extension on the laptop.</p>' +
+          '<div class="btn-row"><button type="button" class="btn primary big" id="setup-new">Generate new key</button></div></div>';
+        h += '<div class="card"><h2>Install on this phone</h2>' +
+          '<p class="hint">Open this page in the phone browser, tap the browser menu, then “Add to Home Screen”. FMS Messenger will sit on the home screen and open like an app.</p></div>';
+        return h + "</div></div>";
+      }
+
+      function bottomNavHtml() {
+        var items = [
+          { id: "messages", label: "Messages", icon: I.message },
+          { id: "accounts", label: "Accounts", icon: I.users },
+          { id: "settings", label: "Settings", icon: I.settings }
+        ];
+        var h = '<nav class="bottom-nav" aria-label="Main">';
+        items.forEach(function (item) {
+          var active = state.tab === item.id || (item.id === "settings" && state.tab === "apikeys");
+          h += '<button type="button" data-tab="' + item.id + '"' + (active ? ' class="active" aria-current="page"' : "") +
+            '><span class="nav-icon">' + item.icon;
+          if (item.id === "messages" && totalUnread() > 0) {
+            h += '<span class="nav-badge">' + totalUnread() + "</span>";
+          }
+          h += "</span>" + item.label + "</button>";
+        });
+        return h + "</nav>";
+      }
+
+      // Preserve focus + caret in text inputs across re-renders (polling).
+      function captureFocus() {
+        var el = document.activeElement;
+        if (!el || !el.id || (el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")) return null;
+        return { id: el.id, start: el.selectionStart, end: el.selectionEnd };
+      }
+      function restoreFocus(f) {
+        if (!f) return;
+        var el = document.getElementById(f.id);
+        if (!el) return;
+        el.focus();
+        try { el.setSelectionRange(f.start, f.end); } catch (e) {}
+      }
+      function scrollBubbles(force) {
+        var el = document.getElementById("bubbles");
+        if (!el) return;
+        var nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+        if (force || nearBottom) el.scrollTop = el.scrollHeight;
+      }
+
+      function render() {
+        var focus = captureFocus();
+        var bubblesEl = document.getElementById("bubbles");
+        var bubbleScroll = bubblesEl ? bubblesEl.scrollTop : null;
+        var scrollEl = document.getElementById("main-scroll");
+        var mainScroll = scrollEl ? scrollEl.scrollTop : null;
+
+        if (!state.apiKey) {
+          root.innerHTML = '<div class="screen">' + setupHtml() + "</div>";
+          bind();
+          restoreFocus(focus);
+          return;
+        }
+        var chat = openChat();
+        if (chat) {
+          root.innerHTML = '<div class="screen">' + chatHtml(chat) + "</div>";
+        } else {
+          var body = "";
+          if (state.tab === "messages") body = inboxHtml();
+          else if (state.tab === "accounts") body = accountsHtml();
+          else if (state.tab === "settings") body = settingsHtml();
+          else body = apiKeysHtml();
+          root.innerHTML = '<div class="screen"><div class="scroll" id="main-scroll">' + body +
+            "</div>" + bottomNavHtml() + "</div>";
+        }
+        bind();
+        restoreFocus(focus);
+        var newScroll = document.getElementById("main-scroll");
+        if (newScroll && mainScroll !== null) newScroll.scrollTop = mainScroll;
+        var newBubbles = document.getElementById("bubbles");
+        if (newBubbles) {
+          if (bubbleScroll !== null && focus && focus.id === "draft") {
+            newBubbles.scrollTop = bubbleScroll;
+          } else {
+            scrollBubbles(false);
+            if (bubbleScroll === null) scrollBubbles(true);
+          }
+        }
+      }
+
+      // ---------- events ----------
+      function bind() {
+        var search = document.getElementById("search");
+        if (search) search.addEventListener("input", function () {
+          state.search = search.value;
+          render();
+        });
+
+        Array.prototype.forEach.call(document.querySelectorAll("[data-open-chat]"), function (btn) {
+          btn.addEventListener("click", function () { handleOpenChat(btn.getAttribute("data-open-chat")); });
+        });
+        Array.prototype.forEach.call(document.querySelectorAll("[data-tab]"), function (btn) {
+          btn.addEventListener("click", function () { state.tab = btn.getAttribute("data-tab"); render(); });
+        });
+        Array.prototype.forEach.call(document.querySelectorAll("[data-goto]"), function (btn) {
+          btn.addEventListener("click", function () { state.tab = btn.getAttribute("data-goto"); render(); });
+        });
+        Array.prototype.forEach.call(document.querySelectorAll("[data-retry]"), function (btn) {
+          btn.addEventListener("click", function () { handleRetry(btn.getAttribute("data-retry")); });
+        });
+
+        var back = document.getElementById("chat-back");
+        if (back) back.addEventListener("click", function () { state.openChatId = null; render(); });
+
+        var draft = document.getElementById("draft");
+        if (draft) draft.addEventListener("input", function () {
+          state.draft = draft.value;
+          var sendBtn = document.getElementById("send-btn");
+          if (sendBtn) sendBtn.disabled = !state.draft.trim();
+        });
+        var composer = document.getElementById("composer");
+        if (composer) composer.addEventListener("submit", function (e) {
+          e.preventDefault();
+          handleSend();
+        });
+
+        var ownerSave = document.getElementById("owner-save");
+        if (ownerSave) ownerSave.addEventListener("click", function () {
+          var input = document.getElementById("owner-name");
+          state.owner = input ? input.value.trim() : "";
+          try { localStorage.setItem(LS_OWNER, state.owner); } catch (e) {}
+          state.ownerSaved = true;
+          render();
+          setTimeout(function () { state.ownerSaved = false; render(); }, 2000);
+        });
+
+        var toggle = document.getElementById("toggle-key");
+        if (toggle) toggle.addEventListener("click", function () { state.showKey = !state.showKey; render(); });
+        var copy = document.getElementById("copy-key");
+        if (copy) copy.addEventListener("click", copyKey);
+        var regen = document.getElementById("regen-key");
+        if (regen) regen.addEventListener("click", function () {
+          if (!state.confirmRegen) { state.confirmRegen = true; render(); return; }
+          state.confirmRegen = false;
+          state.showKey = false;
+          setKey(generateKey());
+        });
+        var useKey = document.getElementById("use-key");
+        if (useKey) useKey.addEventListener("click", function () {
+          var input = document.getElementById("paste-key");
+          var key = input ? input.value.trim() : "";
+          if (key.length < 8) {
+            state.keyError = "That key looks too short — paste the full key from the extension.";
+            render();
+            return;
+          }
+          state.keyError = "";
+          state.showKey = false;
+          setKey(key);
+        });
+
+        var setupUse = document.getElementById("setup-use");
+        if (setupUse) setupUse.addEventListener("click", function () {
+          var input = document.getElementById("setup-key");
+          var key = input ? input.value.trim() : "";
+          if (key.length < 8) {
+            state.setupError = "That key looks too short — paste the full key from the extension.";
+            render();
+            return;
+          }
+          state.setupError = "";
+          setKey(key);
+        });
+        var setupNew = document.getElementById("setup-new");
+        if (setupNew) setupNew.addEventListener("click", function () { setKey(generateKey()); });
+      }
+
+      // ---------- boot ----------
+      try { state.owner = localStorage.getItem(LS_OWNER) || ""; } catch (e) {}
+      var savedKey = null;
+      try { savedKey = localStorage.getItem(LS_KEY); } catch (e) {}
+      if (savedKey) {
+        setKey(savedKey);
+      } else {
+        render();
+      }
+    </script>
+  </body>
+</html>
