@@ -80,7 +80,8 @@
       .chat-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
       .chat-list li + li { border-top: 1px solid var(--border); }
       .chat-row { display: flex; width: 100%; align-items: flex-start; gap: 12px; padding: 12px; text-align: left; }
-      .avatar { flex-shrink: 0; border-radius: 50%; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+      .avatar { flex-shrink: 0; position: relative; overflow: hidden; border-radius: 50%; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+      .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
       .row-main { min-width: 0; flex: 1; }
       .row-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
       .row-name { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -116,6 +117,22 @@
       .bubble .time { margin: 2px 0 0; text-align: right; font-size: 12px; color: var(--dim); }
       .bubble.mine .time { color: rgba(255,255,255,.75); }
       .retry { margin-top: 4px; font-size: 12px; font-weight: 600; text-decoration: underline; color: #fecaca; min-height: 32px; }
+      .history-status { align-self: center; margin: 4px 0; font-size: 14px; color: var(--dim); text-align: center; }
+      .history-status.error { color: var(--danger); }
+      .history-status button { font-weight: 600; text-decoration: underline; min-height: 32px; }
+      .load-older {
+        align-self: center; border-radius: 999px; padding: 6px 14px; font-size: 14px; font-weight: 600;
+        background: var(--surface); border: 1px solid var(--border); color: var(--accent-deep);
+      }
+      .listing-row { display: flex; }
+      .listing-card {
+        width: min(320px, 85%); background: var(--surface); border: 1px solid var(--border);
+        border-radius: 14px; overflow: hidden;
+      }
+      .listing-media img { display: block; width: 100%; height: 160px; object-fit: cover; }
+      .listing-body { padding: 10px 12px; }
+      .listing-title { font-size: 15px; font-weight: 700; line-height: 1.35; word-break: break-word; }
+      .listing-price { margin-top: 2px; font-size: 15px; font-weight: 700; color: var(--accent-deep); }
       .composer {
         flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 8px 12px;
         background: var(--surface); border-top: 1px solid var(--border);
@@ -245,6 +262,59 @@
           };
         }).catch(function () { return null; });
       }
+      // One chat's saved history, oldest first. `before` is a ts cursor:
+      // the relay returns messages with ts < before, so older pages can be
+      // loaded when has_more is true.
+      function fetchHistory(key, chat, before) {
+        var params = [
+          "key=" + encodeURIComponent(key),
+          "account_id=" + encodeURIComponent(chat.account_id || ""),
+          "chat_id=" + encodeURIComponent(chat.chat_id),
+          "limit=200"
+        ];
+        if (before) params.push("before=" + encodeURIComponent(before));
+        return fetch(RELAY_URL + "/v1/history?" + params.join("&"), {
+          headers: { "X-API-Key": key }
+        }).then(function (res) {
+          if (!res.ok) return null;
+          return res.json();
+        }).then(function (data) {
+          if (!data) return null;
+          var messages = Array.isArray(data) ? data : (data.messages || data.history || data.items);
+          if (!Array.isArray(messages)) return null;
+          return { messages: messages, hasMore: !!(data.has_more || data.hasMore) };
+        }).catch(function () { return null; });
+      }
+
+      // Messages from /v1/poll and /v1/history share one shape:
+      // { id, chat_id, account_id, text, ts, sender: "customer" | "own" }.
+      function normalizeMessage(m, fallbackChatId, fallbackAccountId) {
+        if (!m || typeof m !== "object") return null;
+        var text = "";
+        ["text", "body", "message", "content"].forEach(function (field) {
+          if (!text && typeof m[field] === "string") text = m[field];
+        });
+        var tsRaw = m.ts != null ? m.ts : (m.timestamp != null ? m.timestamp : m.time);
+        var ts = Number(tsRaw);
+        if (!isFinite(ts)) ts = Date.parse(tsRaw);
+        if (!isFinite(ts)) ts = 0;
+        if (ts > 0 && ts < 100000000000) ts = ts * 1000; // seconds -> ms
+        var senderRaw = String(m.sender || m.from || "").toLowerCase();
+        var sender = (senderRaw === "own" || senderRaw === "me" || senderRaw === "self" ||
+          m.mine === true || m.is_own === true || m.from_me === true) ? "own" : "customer";
+        var idRaw = m.id != null ? m.id : (m.message_id != null ? m.message_id : m.mid);
+        var chatId = String(m.chat_id || fallbackChatId || "");
+        if (!chatId) return null;
+        return {
+          id: idRaw != null && String(idRaw) !== "" ? String(idRaw) : "msg-" + ts + "-" + sender + "-" + text,
+          chat_id: chatId,
+          account_id: String(m.account_id || fallbackAccountId || ""),
+          text: text,
+          ts: ts,
+          sender: sender
+        };
+      }
+      function messageKey(m) { return m.chat_id + "|" + m.id; }
 
       var KEY_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
       function generateKey() {
@@ -267,11 +337,20 @@
         for (var i = 0; i < name.length; i++) sum += name.charCodeAt(i);
         return AVATAR_COLORS[sum % AVATAR_COLORS.length];
       }
-      function avatarHtml(name, size) {
+      function safePhotoUrl(url) {
+        var u = String(url || "").trim();
+        return /^(https?:\/\/|data:image\/)/i.test(u) ? u : "";
+      }
+      // Sender photo when the relay has one; the initial stays behind it, so
+      // a missing or broken photo falls back to initials.
+      function avatarHtml(name, size, photo) {
         var letter = (String(name || "").trim().charAt(0) || "?").toUpperCase();
+        var url = safePhotoUrl(photo);
         return '<span class="avatar" aria-hidden="true" style="width:' + size + "px;height:" + size +
           "px;background:" + avatarColor(String(name || "")) + ";font-size:" + Math.round(size * 0.42) + 'px">' +
-          esc(letter) + "</span>";
+          esc(letter) +
+          (url ? '<img data-fallback-img src="' + esc(url) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : "") +
+          "</span>";
       }
       function accountLabel(id) {
         var m = /^acc(\d+)$/i.exec(String(id || ""));
@@ -326,6 +405,7 @@
         chats: [],
         accounts: [],
         messagesById: {},
+        historyByChat: {},
         own: {},
         pollOk: null,
         search: "",
@@ -342,6 +422,8 @@
       };
       var since = 0;
       var readOverrides = {};
+      var scrollChatBottom = false;
+      var preserveBubbleDelta = false;
       var pollTimer = null;
       var root = document.getElementById("phone");
 
@@ -377,8 +459,10 @@
       function applyPoll(result) {
         if (!result) { state.pollOk = false; render(); return; }
         state.pollOk = true;
-        result.messages.forEach(function (m) {
-          state.messagesById[m.id] = m;
+        result.messages.forEach(function (raw) {
+          var m = normalizeMessage(raw);
+          if (!m) return;
+          state.messagesById[messageKey(m)] = m;
           if (m.ts > since) since = m.ts;
         });
         state.chats = result.chats.map(function (c) {
@@ -406,7 +490,10 @@
         state.apiKey = key;
         try { localStorage.setItem(LS_KEY, key); } catch (e) {}
         state.messagesById = {};
+        state.historyByChat = {};
         readOverrides = {};
+        scrollChatBottom = false;
+        preserveBubbleDelta = false;
         since = 0;
         state.chats = [];
         state.accounts = [];
@@ -420,6 +507,48 @@
         });
         doPoll();
         startPolling();
+      }
+
+      // ---------- history ----------
+      function historyState(chatId) {
+        if (!state.historyByChat[chatId]) {
+          state.historyByChat[chatId] = { loading: false, loaded: false, hasMore: false, error: false };
+        }
+        return state.historyByChat[chatId];
+      }
+      // Load (or page further back into) one chat's saved history and merge
+      // it with whatever poll already delivered, deduped by message id.
+      function loadHistory(chat, before) {
+        var hs = historyState(chat.chat_id);
+        if (hs.loading || !state.apiKey) return;
+        var key = state.apiKey;
+        hs.loading = true;
+        hs.error = false;
+        render();
+        fetchHistory(key, chat, before).then(function (result) {
+          if (state.apiKey !== key) return; // key changed while loading
+          hs.loading = false;
+          if (!result) { hs.error = true; render(); return; }
+          var added = 0;
+          result.messages.forEach(function (raw) {
+            var m = normalizeMessage(raw, chat.chat_id, chat.account_id);
+            if (!m || m.chat_id !== chat.chat_id) return;
+            if (!state.messagesById[messageKey(m)]) added++;
+            state.messagesById[messageKey(m)] = m;
+          });
+          hs.loaded = true;
+          hs.hasMore = result.hasMore && (!before || added > 0);
+          if (before && state.openChatId === chat.chat_id) preserveBubbleDelta = true;
+          render();
+        });
+      }
+      function loadOlderHistory(chat) {
+        var oldest = null;
+        Object.keys(state.messagesById).forEach(function (k) {
+          var m = state.messagesById[k];
+          if (m.chat_id === chat.chat_id && m.ts > 0 && (oldest === null || m.ts < oldest)) oldest = m.ts;
+        });
+        if (oldest) loadHistory(chat, oldest);
       }
 
       // ---------- actions ----------
@@ -436,8 +565,9 @@
           });
           relayPost(state.apiKey, "/v1/read", { chat_id: chatId });
         }
+        scrollChatBottom = true;
         render();
-        scrollBubbles(true);
+        loadHistory(chat);
       }
 
       function handleSend() {
@@ -452,8 +582,8 @@
         if (!state.own[chat.chat_id]) state.own[chat.chat_id] = [];
         state.own[chat.chat_id].push(msg);
         saveOwn();
+        scrollChatBottom = true;
         render();
-        scrollBubbles(true);
         relayPost(state.apiKey, "/v1/reply", {
           chat_id: chat.chat_id, account_id: chat.account_id, text: text
         }).then(function (ok) {
@@ -521,7 +651,14 @@
 
       function inboxHtml() {
         var q = state.search.trim().toLowerCase();
-        var sorted = state.chats.slice().sort(function (a, b) { return b.last_ts - a.last_ts; });
+        // Unread chats first (most unread, then newest), then read chats
+        // newest first.
+        var sorted = state.chats.slice().sort(function (a, b) {
+          var au = a.unread || 0, bu = b.unread || 0;
+          if ((au > 0) !== (bu > 0)) return au > 0 ? -1 : 1;
+          if (au > 0 && au !== bu) return bu - au;
+          return b.last_ts - a.last_ts;
+        });
         var filtered = q ? sorted.filter(function (c) {
           return String(c.customer_name).toLowerCase().indexOf(q) >= 0 ||
             String(c.listing).toLowerCase().indexOf(q) >= 0 ||
@@ -542,9 +679,11 @@
         } else {
           h += '<ul class="chat-list">';
           filtered.forEach(function (chat) {
+            var chipText = [chat.listing, accountLabel(chat.account_id)].filter(Boolean).join(" • ");
             h += '<li><button type="button" class="chat-row" data-open-chat="' + esc(chat.chat_id) +
-              '" aria-label="Chat with ' + esc(chat.customer_name) + " about " + esc(chat.listing) + '">';
-            h += avatarHtml(chat.customer_name, 52);
+              '" aria-label="Chat with ' + esc(chat.customer_name) +
+              (chat.listing ? " about " + esc(chat.listing) : "") + '">';
+            h += avatarHtml(chat.customer_name, 52, chat.peer_photo);
             h += '<span class="row-main"><span class="row-top"><span class="row-name">' +
               esc(chat.customer_name) + '</span><span class="row-time">' + esc(formatListTime(chat.last_ts)) +
               '</span></span><span class="row-mid"><span class="row-text' + (chat.unread > 0 ? " unread" : "") +
@@ -552,8 +691,8 @@
             if (chat.unread > 0) {
               h += '<span class="unread-badge" aria-label="' + chat.unread + ' unread messages">' + chat.unread + "</span>";
             }
-            h += '</span><span class="chip">' + esc(chat.listing) + " • " + esc(accountLabel(chat.account_id)) +
-              "</span></span></button></li>";
+            h += '</span>' + (chipText ? '<span class="chip">' + esc(chipText) + "</span>" : "") +
+              "</span></button></li>";
           });
           h += "</ul>";
         }
@@ -563,28 +702,87 @@
         return h + "</div>";
       }
 
+      // The listing this chat is about, shown under the first message.
+      function listingCardHtml(chat) {
+        var title = String(chat.listing || "").trim();
+        var photo = safePhotoUrl(chat.listing_photo);
+        var price = chat.listing_price == null ? "" : String(chat.listing_price).trim();
+        if (!title && !photo && !price) return "";
+        var h = '<div class="listing-row"><div class="listing-card"' +
+          (title ? ' aria-label="Listing: ' + esc(title) + '"' : "") + ">";
+        if (photo) {
+          h += '<div class="listing-media"><img data-fallback-img class="listing-photo" src="' + esc(photo) +
+            '" alt="' + esc(title || "Listing photo") + '" loading="lazy" referrerpolicy="no-referrer"></div>';
+        }
+        if (title || price) {
+          h += '<div class="listing-body">';
+          if (title) h += '<div class="listing-title">' + esc(title) + "</div>";
+          if (price) h += '<div class="listing-price">' + esc(price) + "</div>";
+          h += "</div>";
+        }
+        return h + "</div></div>";
+      }
+
       function chatHtml(chat) {
-        var bubbles = [];
-        Object.keys(state.messagesById).forEach(function (id) {
-          var m = state.messagesById[id];
-          if (m.chat_id === chat.chat_id) bubbles.push({ id: m.id, text: m.text, ts: m.ts, mine: false });
+        // Both sides from the relay: customer left/grey, own right/green.
+        var relayBubbles = [];
+        Object.keys(state.messagesById).forEach(function (k) {
+          var m = state.messagesById[k];
+          if (m.chat_id === chat.chat_id) {
+            relayBubbles.push({ id: m.id, text: m.text, ts: m.ts, mine: m.sender === "own" });
+          }
         });
+        relayBubbles.sort(function (a, b) { return a.ts - b.ts; });
+
+        // Replies sent from this app are also rendered locally; when the
+        // same reply comes back through poll/history as sender "own",
+        // drop the local copy so it never shows twice. Each relay copy
+        // can only absorb one local copy (same text, within a minute).
+        var bubbles = relayBubbles.slice();
+        var absorbed = {};
+        var normText = function (t) { return String(t || "").trim().replace(/\s+/g, " "); };
         (state.own[chat.chat_id] || []).forEach(function (m) {
-          bubbles.push({ id: m.id, text: m.text, ts: m.ts, mine: true, own: m });
+          var duplicate = false;
+          for (var i = 0; i < relayBubbles.length; i++) {
+            var b = relayBubbles[i];
+            if (b.mine && !absorbed[i] && normText(b.text) === normText(m.text) &&
+                Math.abs(b.ts - m.ts) <= 60000) {
+              absorbed[i] = true;
+              duplicate = true;
+              break;
+            }
+          }
+          if (!duplicate) bubbles.push({ id: m.id, text: m.text, ts: m.ts, mine: true, own: m });
         });
         bubbles.sort(function (a, b) { return a.ts - b.ts; });
 
+        var subText = [chat.listing, accountLabel(chat.account_id)].filter(Boolean).join(" • ");
         var h = '<header class="chat-header"><button type="button" class="icon-btn" id="chat-back" aria-label="Back to messages">' +
-          I.back + "</button>" + avatarHtml(chat.customer_name, 40) +
-          '<div class="chat-title"><div class="name">' + esc(chat.customer_name) +
-          '</div><div class="sub">' + esc(chat.listing) + " • " + esc(accountLabel(chat.account_id)) +
-          "</div></div></header>";
+          I.back + "</button>" + avatarHtml(chat.customer_name, 40, chat.peer_photo) +
+          '<div class="chat-title"><div class="name">' + esc(chat.customer_name) + "</div>" +
+          (subText ? '<div class="sub">' + esc(subText) + "</div>" : "") +
+          "</div></header>";
 
+        var hs = historyState(chat.chat_id);
         h += '<div class="bubbles" id="bubbles">';
+        if (hs.hasMore && !hs.loading) {
+          h += '<button type="button" class="load-older" id="load-older">Load older messages</button>';
+        }
+        if (hs.loading) {
+          h += '<p class="history-status">' +
+            (bubbles.length ? "Loading earlier messages…" : "Loading messages…") + "</p>";
+        }
+        if (hs.error) {
+          h += '<p class="history-status error">Couldn\'t load earlier messages. ' +
+            '<button type="button" id="retry-history">Retry</button></p>';
+        }
         if (bubbles.length === 0) {
-          h += '<p class="empty">No messages yet.</p>';
+          if (!hs.loading) {
+            h += listingCardHtml(chat);
+            h += '<p class="empty">No messages yet.</p>';
+          }
         } else {
-          bubbles.forEach(function (b) {
+          bubbles.forEach(function (b, idx) {
             h += '<div class="bubble-row' + (b.mine ? " mine" : "") + '"><div class="bubble' +
               (b.mine ? " mine" : "") + '"><p class="text">' + esc(b.text) + '</p><p class="time">' +
               esc(formatBubbleTime(b.ts)) + "</p>";
@@ -592,6 +790,7 @@
               h += '<button type="button" class="retry" data-retry="' + esc(b.own.id) + '">Not sent — tap to retry</button>';
             }
             h += "</div></div>";
+            if (idx === 0) h += listingCardHtml(chat);
           });
         }
         h += "</div>";
@@ -731,17 +930,14 @@
         el.focus();
         try { el.setSelectionRange(f.start, f.end); } catch (e) {}
       }
-      function scrollBubbles(force) {
-        var el = document.getElementById("bubbles");
-        if (!el) return;
-        var nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
-        if (force || nearBottom) el.scrollTop = el.scrollHeight;
-      }
-
       function render() {
         var focus = captureFocus();
         var bubblesEl = document.getElementById("bubbles");
         var bubbleScroll = bubblesEl ? bubblesEl.scrollTop : null;
+        var bubbleHeight = bubblesEl ? bubblesEl.scrollHeight : null;
+        var bubbleNearBottom = bubblesEl
+          ? bubblesEl.scrollHeight - bubblesEl.scrollTop - bubblesEl.clientHeight < 160
+          : false;
         var scrollEl = document.getElementById("main-scroll");
         var mainScroll = scrollEl ? scrollEl.scrollTop : null;
 
@@ -769,11 +965,19 @@
         if (newScroll && mainScroll !== null) newScroll.scrollTop = mainScroll;
         var newBubbles = document.getElementById("bubbles");
         if (newBubbles) {
-          if (bubbleScroll !== null && focus && focus.id === "draft") {
-            newBubbles.scrollTop = bubbleScroll;
+          if (scrollChatBottom || bubbleScroll === null) {
+            // Just opened the chat or just sent a reply.
+            newBubbles.scrollTop = newBubbles.scrollHeight;
+            scrollChatBottom = false;
+            preserveBubbleDelta = false;
+          } else if (preserveBubbleDelta) {
+            // Older history was prepended: keep the same messages in view.
+            newBubbles.scrollTop = bubbleScroll + (newBubbles.scrollHeight - bubbleHeight);
+            preserveBubbleDelta = false;
+          } else if (bubbleNearBottom) {
+            newBubbles.scrollTop = newBubbles.scrollHeight;
           } else {
-            scrollBubbles(false);
-            if (bubbleScroll === null) scrollBubbles(true);
+            newBubbles.scrollTop = bubbleScroll;
           }
         }
       }
@@ -801,6 +1005,26 @@
 
         var back = document.getElementById("chat-back");
         if (back) back.addEventListener("click", function () { state.openChatId = null; render(); });
+
+        var loadOlder = document.getElementById("load-older");
+        if (loadOlder) loadOlder.addEventListener("click", function () {
+          var chat = openChat();
+          if (chat) loadOlderHistory(chat);
+        });
+        var retryHistory = document.getElementById("retry-history");
+        if (retryHistory) retryHistory.addEventListener("click", function () {
+          var chat = openChat();
+          if (chat) loadHistory(chat);
+        });
+
+        // Broken sender/listing photos fall back to initials / text only.
+        Array.prototype.forEach.call(document.querySelectorAll("img[data-fallback-img]"), function (img) {
+          img.addEventListener("error", function () {
+            var media = img.closest ? img.closest(".listing-media") : null;
+            if (media) media.remove();
+            else img.remove();
+          });
+        });
 
         var draft = document.getElementById("draft");
         if (draft) draft.addEventListener("input", function () {
