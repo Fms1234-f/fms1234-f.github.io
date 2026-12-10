@@ -401,9 +401,24 @@
         if (name && listing) return name + " \u00b7 " + listing;
         return name || listing || "Chat";
       }
-      function accountLabel(id) {
-        var m = /^acc(\d+)$/i.exec(String(id || ""));
-        return m ? "Acc " + m[1] : String(id || "");
+      var DEMO_FB_IDS = { "615658020001": true, "615654590002": true, "615580027003": true };
+      function accountLabel(idOrAccount) {
+        var account = (idOrAccount && typeof idOrAccount === "object")
+          ? idOrAccount
+          : { account_id: idOrAccount };
+        var name = String(account.display_name || "").trim();
+        if (name) return name;
+        var fbId = String(account.fb_id || "").trim();
+        if (fbId && !DEMO_FB_IDS[fbId]) return fbId;
+        var m = /^acc(\d+)$/i.exec(String(account.account_id || ""));
+        return m ? "Acc " + m[1] : String(account.account_id || "");
+      }
+      function accountLabelForId(id) {
+        var list = state.accounts || [];
+        for (var i = 0; i < list.length; i++) {
+          if (String(list[i].account_id) === String(id)) return accountLabel(list[i]);
+        }
+        return accountLabel(id);
       }
       function isOnline(a) { return String(a.status || "").toLowerCase() === "online"; }
       function formatListTime(ts) {
@@ -792,7 +807,7 @@
         } else {
           h += '<ul class="chat-list">';
           filtered.forEach(function (chat) {
-            var chipText = accountLabel(chat.account_id);
+            var chipText = accountLabelForId(chat.account_id);
             h += '<li><button type="button" class="chat-row" data-open-chat="' + esc(chat.chat_id) +
               '" aria-label="Chat with ' + esc(chatTitle(chat)) + '">';
             h += avatarHtml(chat.customer_name, 52, chat.listing_photo, chat.peer_photo);
@@ -879,7 +894,7 @@
         });
         bubbles.sort(function (a, b) { return a.ts - b.ts; });
 
-        var subText = accountLabel(chat.account_id);
+        var subText = accountLabelForId(chat.account_id);
         var h = '<header class="chat-header"><button type="button" class="icon-btn" id="chat-back" aria-label="Back to messages">' +
           I.back + "</button>" + avatarHtml(chat.customer_name, 40, chat.listing_photo, chat.peer_photo) +
           '<div class="chat-title"><div class="name">' + esc(chatTitle(chat)) + "</div>" +
@@ -948,8 +963,8 @@
           h += '<p class="empty">No accounts connected yet. Accounts appear here once the laptop extension reports them.</p>';
         } else {
           sorted.forEach(function (a) {
-            h += '<div class="card list-row">' + avatarHtml(accountLabel(a.account_id), 44) +
-              '<div class="grow"><div class="title">' + esc(accountLabel(a.account_id)) +
+            h += '<div class="card list-row">' + avatarHtml(accountLabel(a), 44) +
+              '<div class="grow"><div class="title">' + esc(accountLabel(a)) +
               '</div><div class="sub">Facebook ID ' + esc(a.fb_id) + '</div></div>' +
               '<span class="pill' + (isOnline(a) ? " on" : "") + '">' +
               (isOnline(a) ? "Logged In" : "Logged Out") + "</span></div>";
